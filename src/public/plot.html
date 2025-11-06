@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Hourly temperature</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; padding: 20px; }
+    #container { max-width: 900px; margin: 0 auto; }
+    canvas { width: 100% !important; height: auto !important; }
+  </style>
+</head>
+<body>
+  <div id="container">
+    <h2 id="title">Hourly Temperature</h2>
+    <p id="meta"></p>
+    <canvas id="chart"></canvas>
+    <p><small>Data provided by Open-Meteo. Cached for 15 minutes in Redis (fallback to in-memory).</small></p>
+  </div>
+
+  <script>
+    (async function(){
+      const params = new URLSearchParams(window.location.search);
+      const city = params.get('city') || 'Moscow';
+      if (!city) {
+        document.getElementById('title').innerText = 'Please provide ?city=CityName in URL';
+        return;
+      }
+      document.getElementById('title').innerText = 'Hourly temperature — ' + city;
+      try {
+        const resp = await fetch('/weather?city=' + encodeURIComponent(city));
+        if (!resp.ok) throw new Error('Error fetching weather: ' + resp.status);
+        const data = await resp.json();
+        const labels = data.hours.map(h => {
+          const dt = new Date(h.time);
+          return dt.toLocaleString(undefined, { hour: '2-digit', minute: '2-digit' });
+        });
+        const temps = data.hours.map(h => Number(h.temperature));
+
+        document.getElementById('meta').innerText = 'Location: ' + data.city + ' (fetchedAt: ' + data.fetchedAt + ') ' + (data._cached ? '[from cache]' : '');
+
+        const ctx = document.getElementById('chart').getContext('2d');
+        new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels: labels,
+            datasets: [{
+              label: '°C',
+              data: temps,
+              fill: false,
+              tension: 0.2,
+              pointRadius: 3,
+              borderWidth: 2
+            }]
+          },
+          options: {
+            responsive: true,
+            scales: {
+              x: { display: true, title: { display: true, text: 'Time' } },
+              y: { display: true, title: { display: true, text: '°C' } }
+            }
+          }
+        });
+      } catch (err) {
+        document.getElementById('meta').innerText = 'Error: ' + err.message;
+      }
+    })();
+  </script>
+</body>
+</html>
