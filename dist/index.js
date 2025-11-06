@@ -10,7 +10,7 @@ const dotenv_1 = __importDefault(require("dotenv"));
 const path_1 = __importDefault(require("path"));
 const fs_1 = __importDefault(require("fs"));
 dotenv_1.default.config();
-const PORT = process.env.PORT ? Number(process.env.PORT) : 3000;
+const PORT = process.env.PORT ? Number(process.env.PORT) : 4000;
 const REDIS_URL = process.env.REDIS_URL || '';
 const CACHE_TTL_SECONDS = 15 * 60;
 let redisClient = null;
@@ -65,37 +65,30 @@ async function getCoords(city) {
     return { lat: first.latitude, lon: first.longitude, name: first.name + (first.country ? ', ' + first.country : '') };
 }
 async function getHourlyForecast(lat, lon) {
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m&timezone=auto`;
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,relative_humidity_2m,windspeed_10m,precipitation,cloudcover&timezone=auto`;
     const resp = await axios_1.default.get(url, { timeout: 10000 });
     const data = resp.data;
-    if (!data || !data.hourly || !data.hourly.time || !data.hourly.temperature_2m) {
+    if (!data?.hourly?.time) {
         throw new Error('Invalid weather API response');
     }
     const times = data.hourly.time;
-    const temps = data.hourly.temperature_2m;
     const now = new Date();
-    let startIndex = 0;
-    for (let i = 0; i < times.length; i++) {
-        const t = new Date(times[i]);
-        if (t.getTime() >= now.getTime()) {
-            startIndex = i;
-            break;
-        }
-    }
-    const slicedTimes = times.slice(startIndex, startIndex + 24);
-    const slicedTemps = temps.slice(startIndex, startIndex + 24);
-    if (slicedTimes.length < 24) {
-        const fallbackTimes = times.slice(0, 24);
-        const fallbackTemps = temps.slice(0, 24);
-        return { times: fallbackTimes, temps: fallbackTemps };
-    }
-    return { times: slicedTimes, temps: slicedTemps };
+    let startIndex = times.findIndex(t => new Date(t) >= now);
+    if (startIndex === -1)
+        startIndex = 0;
+    const sliceData = (arr) => arr.slice(startIndex, startIndex + 24);
+    return {
+        times: sliceData(data.hourly.time),
+        temperature: sliceData(data.hourly.temperature_2m),
+        humidity: sliceData(data.hourly.relative_humidity_2m),
+        windspeed: sliceData(data.hourly.windspeed_10m),
+        precipitation: sliceData(data.hourly.precipitation),
+        cloudcover: sliceData(data.hourly.cloudcover)
+    };
 }
 const app = (0, express_1.default)();
 app.use(express_1.default.json());
-// serve static public files
 app.use('/public', express_1.default.static(path_1.default.join(__dirname, 'public')));
-// GET /weather?city={city}
 app.get('/weather', async (req, res) => {
     const cityRaw = req.query.city;
     if (!cityRaw || typeof cityRaw !== 'string') {
@@ -119,7 +112,14 @@ app.get('/weather', async (req, res) => {
             latitude: coords.lat,
             longitude: coords.lon,
             fetchedAt: new Date().toISOString(),
-            hours: forecast.times.map((t, i) => ({ time: t, temperature: forecast.temps[i] })),
+            hours: forecast.times.map((t, i) => ({
+                time: t,
+                temperature: forecast.temperature[i],
+                humidity: forecast.humidity[i],
+                windspeed: forecast.windspeed[i],
+                precipitation: forecast.precipitation[i],
+                cloudcover: forecast.cloudcover[i],
+            })),
             _cached: false,
             plotUrl: `/weather/plot?city=${encodeURIComponent(city)}`
         };
@@ -131,14 +131,12 @@ app.get('/weather', async (req, res) => {
         res.status(500).json({ error: err.message || 'Internal error' });
     }
 });
-// GET /weather/plot?city={city} -> HTML page with Chart.js that fetches /weather
 app.get('/weather/plot', async (req, res) => {
     const cityRaw = req.query.city;
     if (!cityRaw || typeof cityRaw !== 'string') {
         res.status(400).send('Missing city query parameter, e.g. /weather/plot?city=Moscow');
         return;
     }
-    // serve the static HTML file from src/public/plot.html
     const htmlPath = path_1.default.join(__dirname, 'public', 'plot.html');
     if (!fs_1.default.existsSync(htmlPath)) {
         res.status(500).send('Plot HTML not found on server');

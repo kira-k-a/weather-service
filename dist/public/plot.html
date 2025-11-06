@@ -6,15 +6,23 @@
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
-    body { font-family: Arial, sans-serif; padding: 20px; }
-    #container { max-width: 900px; margin: 0 auto; }
+    body { font-family: Arial, sans-serif; padding: 20px; background: #f8f8f8; }
+    #container { max-width: 900px; margin: 0 auto; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
     canvas { width: 100% !important; height: auto !important; }
+	select { margin-bottom: 20px; padding: 8px; font-size: 16px; }
   </style>
 </head>
 <body>
   <div id="container">
     <h2 id="title">Сервис прогноза погоды по городам</h2>
     <p id="meta"></p>
+	<label for="metric">Показатель:</label>
+    <select id="metric">
+      <option value="temperature">Температура (°C)</option>
+      <option value="humidity">Влажность (%)</option>
+      <option value="windspeed">Скорость ветра (км/ч)</option>
+      <option value="precipitation">Осадки (мм)</option>
+    </select>
     <canvas id="chart"></canvas>
     <p><small>Данные предоставлены Open-Meteo. Кэширование в Redis в течение 15 минут (резервное копирование в память)</small></p>
   </div>
@@ -27,7 +35,13 @@
         document.getElementById('title').innerText = 'Please provide ?city=CityName in URL';
         return;
       }
-      document.getElementById('title').innerText = 'Почасовая температура — ' + city;
+      document.getElementById('title').innerText = 'Погода — ' + city;
+	  const metricLabels = {
+        temperature: 'Температура (°C)',
+        humidity: 'Влажность (%)',
+        windspeed: 'Скорость ветра (км/ч)',
+        precipitation: 'Осадки (мм)'
+      };
       try {
         const resp = await fetch('/weather?city=' + encodeURIComponent(city));
         if (!resp.ok) throw new Error('Error fetching weather: ' + resp.status);
@@ -37,17 +51,19 @@
           return dt.toLocaleString(undefined, { hour: '2-digit', minute: '2-digit' });
         });
         const temps = data.hours.map(h => Number(h.temperature));
-        document.getElementById('meta').innerText = 'Location: ' + data.city + ' (fetchedAt: ' + data.fetchedAt + ') ' + (data._cached ? '[from cache]' : '');
         const ctx = document.getElementById('chart').getContext('2d');
+		const metricSelect = document.getElementById('metric');
+        const getValues = (metric) => data.hours.map(h => Number(h[metric]));
         new Chart(ctx, {
           type: 'line',
           data: {
             labels: labels,
             datasets: [{
-              label: '°C',
+              label: metricLabels.temperature,
+              data: getValues('temperature'),
               data: temps,
               fill: false,
-              tension: 0.2,
+              tension: 0.25,
               pointRadius: 3,
               borderWidth: 2
             }]
@@ -56,9 +72,16 @@
             responsive: true,
             scales: {
               x: { display: true, title: { display: true, text: 'Время' } },
-              y: { display: true, title: { display: true, text: '°C' } }
+              y: { display: true, title: { display: true, text: 'Значение' } }
             }
           }
+        });
+		document.getElementById('meta').innerText = `Локация: ${data.city} (обновлено: ${data.fetchedAt}) ${data._cached ? '[кэш]' : ''}`;
+        metricSelect.addEventListener('change', () => {
+          const metric = metricSelect.value;
+          chart.data.datasets[0].data = getValues(metric);
+          chart.data.datasets[0].label = metricLabels[metric];
+          chart.update();
         });
       } catch (err) {
         document.getElementById('meta').innerText = 'Error: ' + err.message;
