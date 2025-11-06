@@ -33,10 +33,10 @@
    ```bash
    npm start
    ```
-   Открыть в браузере: http://localhost:4000/weather/plot?city=Tagangor
+   Открыть в браузере: http://localhost:4000/weather/plot?city=Taganrog
 
 ## Применение
-1. Откройте ссылку ссылку в браузере http://localhost:4000/weather/plot?city=Tagangor (где после `=` можно указать любой другой город, например Moscow, Murmansk и т.д.)
+1. Откройте ссылку ссылку в браузере http://localhost:4000/weather/plot?city=Taganrog (где после `=` можно указать любой другой город, например Moscow, Murmansk и т.д.)
 	1а. В окне браузера отобразится график почасовой температьуры указанного гоорода
 	
 ## Примеры
@@ -46,7 +46,7 @@ GET http://localhost:4000/weather?city=Taganrog
 ```
 График:
 ```
-http://localhost:4000/weather/plot?city=Tagangor
+http://localhost:4000/weather/plot?city=Taganrog
 ```
 
 ## Примечания

@@ -9,7 +9,7 @@ dotenv.config();
 
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3000;
 const REDIS_URL = process.env.REDIS_URL || '';
-const CACHE_TTL_SECONDS = 15 * 60; // 15 minutes
+const CACHE_TTL_SECONDS = 15 * 60;
 
 let redisClient: Redis | null = null;
 let useRedis = false;
